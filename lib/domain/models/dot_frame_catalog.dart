@@ -119,4 +119,42 @@ abstract final class DotFrameCatalog {
     DotCircle(0.3193, 0.7142, 0.0490),
     DotCircle(0.8046, 0.7120, 0.0459),
   ];
+
+  /// Moon & orbit (17 circles)
+  static const List<DotCircle> moonAndOrbit = <DotCircle>[
+    DotCircle(0.1660, 0.0782, 0.0598),
+    DotCircle(0.2050, 0.1109, 0.0597),
+    DotCircle(0.0475, 0.1436, 0.0598),
+    DotCircle(0.3399, 0.1448, 0.0661),
+    DotCircle(0.7388, 0.1531, 0.0661),
+    DotCircle(0.9547, 0.1347, 0.0591),
+    DotCircle(0.0663, 0.2845, 0.0612),
+    DotCircle(0.2954, 0.2685, 0.0662),
+    DotCircle(0.8083, 0.2192, 0.0584),
+    DotCircle(0.8469, 0.2519, 0.0585),
+    DotCircle(0.2117, 0.3109, 0.0637),
+    DotCircle(0.7385, 0.3117, 0.0610),
+    DotCircle(0.5000, 0.4561, 0.2509),
+    DotCircle(0.1546, 0.7227, 0.0640),
+    DotCircle(0.8583, 0.7583, 0.0588),
+    DotCircle(0.8967, 0.7904, 0.0589),
+    DotCircle(0.1476, 0.8562, 0.0642),
+  ];
+
+  /// Little cluster (13 circles)
+  static const List<DotCircle> littleCluster = <DotCircle>[
+    DotCircle(0.4080, 0.2341, 0.0512),
+    DotCircle(0.6284, 0.2846, 0.0495),
+    DotCircle(0.3784, 0.3304, 0.0457),
+    DotCircle(0.4258, 0.3599, 0.0493),
+    DotCircle(0.4754, 0.3232, 0.0442),
+    DotCircle(0.5469, 0.3679, 0.0473),
+    DotCircle(0.3755, 0.3971, 0.0472),
+    DotCircle(0.4348, 0.4327, 0.0494),
+    DotCircle(0.5037, 0.4516, 0.0470),
+    DotCircle(0.5825, 0.4484, 0.0439),
+    DotCircle(0.3742, 0.4819, 0.0457),
+    DotCircle(0.4635, 0.4906, 0.0515),
+    DotCircle(0.3576, 0.5995, 0.0492),
+  ];
 }
