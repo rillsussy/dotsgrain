@@ -493,3 +493,35 @@ class FilmGrainPainter extends CustomPainter {
     return oldDelegate.intensity != intensity;
   }
 }
+
+/// Subtle radial shadow vignette matching the DotGrain studio canvas.
+class ShadowVignettePainter extends CustomPainter {
+  const ShadowVignettePainter({this.enabled = true});
+
+  final bool enabled;
+
+  static void paintVignette(Canvas canvas, Size size) {
+    final rect = Offset.zero & size;
+    final gradient = RadialGradient(
+      radius: 0.72,
+      stops: const [0.58, 1.0],
+      colors: [
+        Colors.transparent,
+        const Color(0xFF1B1C1C).withValues(alpha: 0.28),
+      ],
+    );
+    final paint = Paint()..shader = gradient.createShader(rect);
+    canvas.drawRect(rect, paint);
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (!enabled) return;
+    paintVignette(canvas, size);
+  }
+
+  @override
+  bool shouldRepaint(covariant ShadowVignettePainter oldDelegate) {
+    return oldDelegate.enabled != enabled;
+  }
+}
