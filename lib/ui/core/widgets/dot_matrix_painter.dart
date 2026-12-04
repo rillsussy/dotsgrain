@@ -438,3 +438,58 @@ class DotMatrixPainter extends CustomPainter {
         oldDelegate.dotColorOverride != dotColorOverride;
   }
 }
+
+/// Procedural film grain layer rendered deterministically so it never flickers on repaint.
+class FilmGrainPainter extends CustomPainter {
+  const FilmGrainPainter({required this.intensity});
+
+  /// 0.0 to 1.0
+  final double intensity;
+
+  static void paintGrain(Canvas canvas, Size size, double intensity) {
+    final clamped = intensity.clamp(0.0, 1.0);
+    if (clamped <= 0.0) return;
+
+    final rng = math.Random(48201);
+    final count = (size.width * size.height / 110).clamp(600, 9000).toInt();
+    final dotRadius = math.max(0.75, size.width / 460.0);
+
+    final lightPoints = <Offset>[];
+    final darkPoints = <Offset>[];
+
+    for (var i = 0; i < count; i++) {
+      final pt = Offset(
+        rng.nextDouble() * size.width,
+        rng.nextDouble() * size.height,
+      );
+      if (i.isEven) {
+        lightPoints.add(pt);
+      } else {
+        darkPoints.add(pt);
+      }
+    }
+
+    final lightPaint = Paint()
+      ..color = Color.fromRGBO(255, 255, 255, 0.22 * clamped)
+      ..strokeWidth = dotRadius * 1.6
+      ..strokeCap = StrokeCap.round;
+
+    final darkPaint = Paint()
+      ..color = Color.fromRGBO(0, 0, 0, 0.24 * clamped)
+      ..strokeWidth = dotRadius * 1.6
+      ..strokeCap = StrokeCap.round;
+
+    canvas.drawPoints(ui.PointMode.points, lightPoints, lightPaint);
+    canvas.drawPoints(ui.PointMode.points, darkPoints, darkPaint);
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    paintGrain(canvas, size, intensity);
+  }
+
+  @override
+  bool shouldRepaint(covariant FilmGrainPainter oldDelegate) {
+    return oldDelegate.intensity != intensity;
+  }
+}
