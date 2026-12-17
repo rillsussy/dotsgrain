@@ -1,0 +1,199 @@
+import 'dart:typed_data';
+import 'dart:ui' as ui;
+
+import 'package:dotgrain/data/services/camera_service.dart';
+import 'package:dotgrain/data/services/image_processor.dart';
+import 'package:dotgrain/data/services/media_service.dart';
+import 'package:dotgrain/domain/models/dot_frame.dart';
+import 'package:dotgrain/domain/models/dot_frame_catalog.dart';
+import 'package:dotgrain/domain/models/export_config.dart';
+import 'package:dotgrain/domain/models/photo_edit_state.dart';
+import 'package:dotgrain/main.dart';
+import 'package:dotgrain/ui/core/theme/dotgrain_theme.dart';
+import 'package:dotgrain/ui/core/widgets/dot_matrix_painter.dart';
+import 'package:dotgrain/ui/core/widgets/frame_selector_grid.dart';
+import 'package:dotgrain/ui/core/widgets/photo_canvas_preview.dart';
+import 'package:dotgrain/ui/features/camera/view_models/camera_view_model.dart';
+import 'package:dotgrain/ui/features/camera/views/camera_capture_screen.dart';
+import 'package:dotgrain/ui/features/editor/view_models/editor_view_model.dart';
+import 'package:dotgrain/ui/features/editor/views/photo_editor_screen.dart';
+import 'package:dotgrain/ui/features/export/views/export_share_screen.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:google_fonts/google_fonts.dart';
+
+// Minimal valid 1x1 PNG bytes for fast deterministic widget tests.
+final Uint8List _kTinyPng = Uint8List.fromList(const <int>[
+  0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
+  0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52,
+  0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
+  0x08, 0x06, 0x00, 0x00, 0x00, 0x1F, 0x15, 0xC4,
+  0x89, 0x00, 0x00, 0x00, 0x0A, 0x49, 0x44, 0x41,
+  0x54, 0x78, 0x9C, 0x63, 0x00, 0x01, 0x00, 0x00,
+  0x05, 0x00, 0x01, 0x0D, 0x0A, 0x2D, 0xB4, 0x00,
+  0x00, 0x00, 0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE,
+  0x42, 0x60, 0x82,
+]);
+
+class _FakeImageProcessor extends ImageProcessor {
+  const _FakeImageProcessor();
+
+  @override
+  Future<(int, int)> decodeDimensions(Uint8List bytes) async => (3024, 4032);
+
+  @override
+  Future<Uint8List> generateStudioSamplePhoto({
+    int width = 1200,
+    int height = 1600,
+  }) async =>
+      _kTinyPng;
+
+  @override
+  Future<Uint8List> renderAndEncode({
+    required PhotoEditState state,
+    required ExportConfig config,
+  }) async =>
+      _kTinyPng;
+}
+
+class _FakeCameraService extends CameraService {
+  const _FakeCameraService();
+}
+
+void main() {
+  setUpAll(() {
+    GoogleFonts.config.allowRuntimeFetching = false;
+  });
+
+  group('Domain models & ViewModel', () {
+    test('DotFrameType catalog metadata and enum ordering match spec', () {
+      expect(DotFrameType.values, const [
+        DotFrameType.mountains,
+        DotFrameType.wildHorse,
+        DotFrameType.oceanWave,
+        DotFrameType.pineForest,
+        DotFrameType.crescentMoon,
+        DotFrameType.soaringBird,
+        DotFrameType.bonsaiTree,
+        DotFrameType.lighthouse,
+        DotFrameType.fiveMoons,
+        DotFrameType.scattered,
+        DotFrameType.dotCluster,
+        DotFrameType.moonOrbit,
+        DotFrameType.littleCluster,
+        DotFrameType.dotField,
+        DotFrameType.clean,
+      ]);
+
+      const matrixFrames = [
+        DotFrameType.mountains,
+        DotFrameType.wildHorse,
+        DotFrameType.oceanWave,
+        DotFrameType.pineForest,
+        DotFrameType.crescentMoon,
+        DotFrameType.soaringBird,
+        DotFrameType.bonsaiTree,
+        DotFrameType.lighthouse,
+      ];
+      const organicFrames = [
+        DotFrameType.fiveMoons,
+        DotFrameType.scattered,
+        DotFrameType.dotCluster,
+        DotFrameType.moonOrbit,
+        DotFrameType.littleCluster,
+        DotFrameType.dotField,
+      ];
+
+      for (final frame in matrixFrames) {
+        expect(frame.hasAaBadge, isFalse, reason: '${frame.name}.hasAaBadge');
+        expect(frame.isBitmapMatrix, isTrue, reason: '${frame.name}.isBitmapMatrix');
+      }
+
+      for (final frame in organicFrames) {
+        expect(frame.hasAaBadge, isTrue, reason: '${frame.name}.hasAaBadge');
+        expect(frame.isBitmapMatrix, isFalse, reason: '${frame.name}.isBitmapMatrix');
+      }
+
+      expect(DotFrameType.clean.hasAaBadge, isFalse);
+      expect(DotFrameType.clean.isBitmapMatrix, isFalse);
+    });
+
+    test('Every DotMatrixPattern in DotFrameCatalog has valid dimensions', () {
+      const patterns = <String, DotMatrixPattern>{
+        'mountains': DotFrameCatalog.mountains,
+        'wildHorse': DotFrameCatalog.wildHorse,
+        'oceanWave': DotFrameCatalog.oceanWave,
+        'pineForest': DotFrameCatalog.pineForest,
+        'crescentMoon': DotFrameCatalog.crescentMoon,
+        'soaringBird': DotFrameCatalog.soaringBird,
+        'bonsaiTree': DotFrameCatalog.bonsaiTree,
+        'lighthouse': DotFrameCatalog.lighthouse,
+      };
+
+      for (final entry in patterns.entries) {
+        final pattern = entry.value;
+        expect(
+          pattern.bitmap.length,
+          pattern.rows,
+          reason: '${entry.key} bitmap row count mismatch',
+        );
+        for (var r = 0; r < pattern.rows; r++) {
+          expect(
+            pattern.bitmap[r].length,
+            pattern.cols,
+            reason: '${entry.key} row $r column count mismatch',
+          );
+        }
+      }
+    });
+
+    test('PhotoEditState formats signed, unsigned, and dot adjustments', () {
+      final state = PhotoEditState(
+        imageBytes: _kTinyPng,
+        fileName: 'IMG_0482',
+        sourceWidth: 3024,
+        sourceHeight: 4032,
+      );
+
+      expect(state.frame, DotFrameType.mountains);
+      expect(state.dotStyle, DotOverlayStyle.whiteDots);
+      expect(state.dotOpacity, 1.0);
+      expect(state.dotSize, 1.0);
+      expect(state.dotScale, 1.0);
+      expect(state.dotOffset, Offset.zero);
+      expect(state.sourceAspectRatio, closeTo(0.75, 0.0001));
+
+      expect(state.formattedValueFor(AdjustmentType.brightness), '+2%');
+      expect(state.formattedValueFor(AdjustmentType.contrast), '+12%');
+      expect(state.formattedValueFor(AdjustmentType.saturation), '-8%');
+      expect(state.formattedValueFor(AdjustmentType.warmth), '10%');
+      expect(state.formattedValueFor(AdjustmentType.grain), '35%');
+      expect(
+        state.recipeDescription,
+        'Mountains, dots · White Dots · ISO 800 Grain',
+      );
+      expect(
+        state.copyWith(frame: DotFrameType.clean).recipeDescription,
+        'Clean Film · ISO 800 Grain',
+      );
+
+      final adjusted = state
+          .withDotAdjustment(DotAdjustmentType.patternSize, 1.35)
+          .withDotAdjustment(DotAdjustmentType.dotSize, 0.75)
+          .withDotAdjustment(DotAdjustmentType.opacity, 0.8);
+      expect(
+        adjusted.formattedDotValueFor(DotAdjustmentType.patternSize),
+        '135%',
+      );
+      expect(adjusted.formattedDotValueFor(DotAdjustmentType.dotSize), '75%');
+      expect(adjusted.formattedDotValueFor(DotAdjustmentType.opacity), '80%');
+      expect(adjusted.hasCustomDotTransform, isTrue);
+
+      final reset = adjusted.resetDotLayout();
+      expect(reset.dotScale, 1.0);
+      expect(reset.dotSize, 1.0);
+      expect(reset.dotOpacity, 1.0);
+      expect(reset.dotOffset, Offset.zero);
+    });
+  });
+}
