@@ -195,5 +195,81 @@ void main() {
       expect(reset.dotOpacity, 1.0);
       expect(reset.dotOffset, Offset.zero);
     });
+
+    test('EditorViewModel supports undo and reset for frames, styles, and dot transforms', () {
+      final vm = EditorViewModel(
+        initialState: PhotoEditState(
+          imageBytes: _kTinyPng,
+          fileName: 'IMG_0482',
+          sourceWidth: 3024,
+          sourceHeight: 4032,
+        ),
+      );
+
+      expect(vm.canUndo, isFalse);
+      vm.selectFrame(DotFrameType.wildHorse);
+      expect(vm.state.frame, DotFrameType.wildHorse);
+      expect(vm.canUndo, isTrue);
+
+      vm.selectStyle(DotOverlayStyle.paperMask);
+      expect(vm.state.dotStyle, DotOverlayStyle.paperMask);
+
+      vm.beginDotTransform();
+      vm.updateDotTransform(
+        scaleMultiplier: 1.25,
+        normalizedDelta: const Offset(0.1, -0.05),
+      );
+      vm.commitDotTransform();
+      expect(vm.state.dotScale, closeTo(1.25, 0.001));
+      expect(vm.state.dotOffset, const Offset(0.1, -0.05));
+
+      vm.undo();
+      expect(vm.state.dotScale, 1.0);
+      expect(vm.state.dotOffset, Offset.zero);
+
+      vm.undo();
+      expect(vm.state.dotStyle, DotOverlayStyle.whiteDots);
+
+      vm.undo();
+      expect(vm.state.frame, DotFrameType.mountains);
+
+      vm.resetAll();
+      expect(vm.state.brightness, 100);
+      expect(vm.state.grain, 0);
+    });
+
+    test('EditorViewModel supports crop presets, rotation, reset, and undo', () {
+      final vm = EditorViewModel(
+        initialState: PhotoEditState(
+          imageBytes: _kTinyPng,
+          fileName: 'IMG_0482',
+          sourceWidth: 300,
+          sourceHeight: 400,
+        ),
+      );
+
+      expect(vm.state.hasCustomCrop, isFalse);
+      vm.selectCropPreset(CropAspectPreset.square);
+      expect(vm.cropPreset, CropAspectPreset.square);
+      expect(vm.state.croppedWidth, 300);
+      expect(vm.state.croppedHeight, 300);
+      expect(vm.state.effectiveAspectRatio, closeTo(1.0, 0.01));
+      expect(vm.state.hasCustomCrop, isTrue);
+
+      vm.rotateRight();
+      expect(vm.state.quarterTurns, 1);
+      expect(vm.state.orientedWidth, 400);
+      expect(vm.state.orientedHeight, 300);
+      expect(vm.state.cropRect, const Rect.fromLTWH(0, 0, 1, 1));
+
+      vm.undo();
+      expect(vm.state.quarterTurns, 0);
+      expect(vm.state.croppedWidth, 300);
+      expect(vm.state.croppedHeight, 300);
+
+      vm.resetCrop();
+      expect(vm.state.hasCustomCrop, isFalse);
+      expect(vm.cropPreset, CropAspectPreset.free);
+    });
   });
 }
