@@ -438,5 +438,161 @@ void main() {
       expect((holeCenter >> 8) & 0xFF, 128);
       expect(holeCenter & 0xFF, 0);
     });
+
+    test('ImageProcessor generates studio sample and encodes rendered PNG with WYSIWYG parity', () async {
+      const processor = ImageProcessor();
+      final sample = await processor.generateStudioSamplePhoto(
+        width: 150,
+        height: 200,
+      );
+      expect(sample, isNotEmpty);
+      final (w, h) = await processor.decodeDimensions(sample);
+      expect(w, 150);
+      expect(h, 200);
+
+      for (final style in DotOverlayStyle.values) {
+        final state = PhotoEditState(
+          imageBytes: sample,
+          fileName: 'TEST_${style.name}',
+          sourceWidth: w,
+          sourceHeight: h,
+          frame: DotFrameType.dotCluster,
+          dotStyle: style,
+          dotOpacity: 0.85,
+          dotSize: 1.15,
+          dotScale: 1.1,
+          dotOffset: const Offset(0.05, -0.04),
+        );
+        final encoded = await processor.renderAndEncode(
+          state: state,
+          config: const ExportConfig(format: ExportFormat.png),
+        );
+        final (ew, eh) = await processor.decodeDimensions(encoded);
+        expect(ew, 150);
+        expect(eh, 200);
+      }
+
+      // Verify exact pixel-for-pixel WYSIWYG parity between direct Canvas
+      // rendering (matching PhotoCanvasPreview) and ImageProcessor.renderAndEncode.
+      final parityState = PhotoEditState(
+        imageBytes: sample,
+        fileName: 'PARITY',
+        sourceWidth: w,
+        sourceHeight: h,
+        frame: DotFrameType.wildHorse,
+        dotStyle: DotOverlayStyle.paperMask,
+        grain: 40,
+        dotOpacity: 0.9,
+        dotSize: 1.1,
+        dotScale: 1.05,
+        dotOffset: const Offset(0.03, 0.02),
+      );
+      final exportedPng = await processor.renderAndEncode(
+        state: parityState,
+        config: const ExportConfig(format: ExportFormat.png),
+      );
+      final codec = await ui.instantiateImageCodec(exportedPng);
+      final exportedFrame = await codec.getNextFrame();
+      final exportedBytes = await exportedFrame.image.toByteData(
+        format: ui.ImageByteFormat.rawRgba,
+      );
+      exportedFrame.image.dispose();
+      codec.dispose();
+
+      // Re-render independently using the exact shared painters at 150x200.
+      final srcCodec = await ui.instantiateImageCodec(sample);
+      final srcFrame = await srcCodec.getNextFrame();
+      final recorder = ui.PictureRecorder();
+      const targetSize = Size(150, 200);
+      final canvas = Canvas(recorder, Offset.zero & targetSize);
+      canvas.drawImageRect(
+        srcFrame.image,
+        Rect.fromLTWH(0, 0, w.toDouble(), h.toDouble()),
+        Offset.zero & targetSize,
+        Paint()
+          ..filterQuality = FilterQuality.high
+          ..colorFilter = ColorFilter.matrix(
+            ColorFilterMatrix.build(
+              brightness: parityState.brightness,
+              contrast: parityState.contrast,
+              saturation: parityState.saturation,
+              warmth: parityState.warmth,
+            ),
+          ),
+      );
+      FilmGrainPainter.paintGrain(
+        canvas,
+        targetSize,
+        parityState.grain / 100.0,
+      );
+      DotMatrixPainter.paintOverlay(
+        canvas,
+        targetSize,
+        frame: parityState.frame,
+        style: parityState.dotStyle,
+        opacity: parityState.dotOpacity,
+        dotSize: parityState.dotSize,
+        patternScale: parityState.dotScale,
+        patternOffset: parityState.dotOffset,
+      );
+      final pic = recorder.endRecording();
+      final liveImg = await pic.toImage(w, h);
+      final liveBytes = await liveImg.toByteData(
+        format: ui.ImageByteFormat.rawRgba,
+      );
+      srcFrame.image.dispose();
+      srcCodec.dispose();
+      liveImg.dispose();
+      pic.dispose();
+
+      expect(
+        exportedBytes!.buffer.asUint8List(),
+        equals(liveBytes!.buffer.asUint8List()),
+      );
+    });
+
+    test('CameraViewModel applies selected aspect ratio on capturePhoto', () async {
+      final vm = CameraViewModel(
+        cameraService: const _FakeCameraService(),
+        imageProcessor: const _FakeImageProcessor(),
+        mediaService: MediaService(),
+      );
+      addTearDown(vm.dispose);
+      await vm.initialize();
+
+      expect(vm.aspectRatio, CameraAspectRatio.ratio34);
+
+      for (final preset in const [
+        CameraAspectRatio.square11,
+        CameraAspectRatio.ratio43,
+        CameraAspectRatio.ratio916,
+        CameraAspectRatio.ratio169,
+      ]) {
+        vm.selectAspectRatio(preset);
+        final captured = await vm.capturePhoto();
+        expect(captured, isNotNull);
+        expect(
+          captured!.effectiveAspectRatio,
+          closeTo(preset.ratio, 0.02),
+        );
+        expect(captured.croppedWidth, greaterThan(0));
+        expect(captured.croppedHeight, greaterThan(0));
+      }
+    });
+
+    test('ExportConfig updates resolution readout and size estimate', () {
+      const config = ExportConfig();
+      expect(
+        config.resolutionReadout(3024, 4032, '35MM'),
+        '3024 × 4032 PX · 35MM',
+      );
+      expect(
+        config
+            .copyWith(scale: ExportScale.print2x)
+            .resolutionReadout(3024, 4032, '35MM'),
+        '6048 × 8064 PX · 35MM',
+      );
+      expect(config.estimatedMegabytes(3024, 4032), closeTo(3.864, 0.05));
+    });
   });
 }
