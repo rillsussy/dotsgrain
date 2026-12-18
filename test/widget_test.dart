@@ -271,5 +271,172 @@ void main() {
       expect(vm.state.hasCustomCrop, isFalse);
       expect(vm.cropPreset, CropAspectPreset.free);
     });
+
+    test('ImageProcessor applies quarterTurns rotation and cropRect accurately', () async {
+      const processor = ImageProcessor();
+      final sample = await processor.generateStudioSamplePhoto(
+        width: 120,
+        height: 200,
+      );
+      final croppedState = PhotoEditState(
+        imageBytes: sample,
+        fileName: 'CROP_TEST',
+        sourceWidth: 120,
+        sourceHeight: 200,
+        quarterTurns: 1,
+        cropRect: const Rect.fromLTWH(0.25, 0.25, 0.5, 0.5),
+      );
+
+      final encoded = await processor.renderAndEncode(
+        state: croppedState,
+        config: const ExportConfig(format: ExportFormat.png),
+      );
+      final (outW, outH) = await processor.decodeDimensions(encoded);
+      expect(outW, 100);
+      expect(outH, 60);
+    });
+
+    test('DotMatrixPainter.resolveCircles matches catalog counts', () {
+      const size = Size(300, 400);
+      expect(
+        DotMatrixPainter.resolveCircles(
+          size,
+          DotFrameType.clean,
+          dotSize: 1.0,
+          patternScale: 1.0,
+          patternOffset: Offset.zero,
+        ),
+        isEmpty,
+      );
+      expect(
+        DotMatrixPainter.resolveCircles(
+          size,
+          DotFrameType.fiveMoons,
+          dotSize: 1.0,
+          patternScale: 1.0,
+          patternOffset: Offset.zero,
+        ).length,
+        DotFrameCatalog.fiveMoons.length,
+      );
+      expect(
+        DotMatrixPainter.resolveCircles(
+          size,
+          DotFrameType.dotCluster,
+          dotSize: 1.0,
+          patternScale: 1.0,
+          patternOffset: Offset.zero,
+        ).length,
+        DotFrameCatalog.dotCluster.length,
+      );
+      expect(
+        DotMatrixPainter.resolveCircles(
+          size,
+          DotFrameType.moonOrbit,
+          dotSize: 1.0,
+          patternScale: 1.0,
+          patternOffset: Offset.zero,
+        ).length,
+        DotFrameCatalog.moonAndOrbit.length,
+      );
+      expect(
+        DotMatrixPainter.resolveCircles(
+          size,
+          DotFrameType.mountains,
+          dotSize: 1.0,
+          patternScale: 1.0,
+          patternOffset: Offset.zero,
+        ),
+        isNotEmpty,
+      );
+      expect(
+        DotMatrixPainter.resolveCircles(
+          size,
+          DotFrameType.wildHorse,
+          dotSize: 1.0,
+          patternScale: 1.0,
+          patternOffset: Offset.zero,
+        ),
+        isNotEmpty,
+      );
+      for (final frame in const [
+        DotFrameType.oceanWave,
+        DotFrameType.pineForest,
+        DotFrameType.crescentMoon,
+        DotFrameType.soaringBird,
+        DotFrameType.bonsaiTree,
+        DotFrameType.lighthouse,
+      ]) {
+        expect(
+          DotMatrixPainter.resolveCircles(
+            size,
+            frame,
+            dotSize: 1.0,
+            patternScale: 1.0,
+            patternOffset: Offset.zero,
+          ),
+          isNotEmpty,
+          reason: '${frame.name} should resolve non-empty dots',
+        );
+      }
+    });
+
+    test('Offscreen paperMask cutout renders clean apertures and inner rim depth', () async {
+      const w = 160;
+      const h = 200;
+      final size = Size(w.toDouble(), h.toDouble());
+      final recorder = ui.PictureRecorder();
+      final canvas = Canvas(recorder, Offset.zero & size);
+
+      // Pure saturated orange-amber base photo so any darkening or paper mask is obvious.
+      canvas.drawRect(
+        Offset.zero & size,
+        Paint()..color = const Color(0xFFFF8000),
+      );
+      DotMatrixPainter.paintOverlay(
+        canvas,
+        size,
+        frame: DotFrameType.moonOrbit,
+        style: DotOverlayStyle.paperMask,
+        includePaperTexture: false,
+      );
+
+      final picture = recorder.endRecording();
+      final img = await picture.toImage(w, h);
+      final bytes = await img.toByteData(format: ui.ImageByteFormat.rawRgba);
+      img.dispose();
+      picture.dispose();
+
+      final data = bytes!.buffer.asUint8List();
+      int rgbaAt(int x, int y) {
+        final idx = (y * w + x) * 4;
+        return (data[idx + 3] << 24) |
+            (data[idx] << 16) |
+            (data[idx + 1] << 8) |
+            data[idx + 2];
+      }
+
+      // Corner (2, 2) must be warm cream paper (~0xF2F0EB), NOT orange or darkened.
+      final corner = rgbaAt(2, 2);
+      expect((corner >> 16) & 0xFF, greaterThan(220));
+      expect((corner >> 8) & 0xFF, greaterThan(220));
+      expect(corner & 0xFF, greaterThan(210));
+
+      // Center of the large moon circle in moonOrbit should show pure unmodified orange (#FF8000).
+      final circles = DotMatrixPainter.resolveCircles(
+        size,
+        DotFrameType.moonOrbit,
+        dotSize: 1.0,
+        patternScale: 1.0,
+        patternOffset: Offset.zero,
+      );
+      final mainMoon = circles.reduce((a, b) => a.radius > b.radius ? a : b);
+      final holeCenter = rgbaAt(
+        mainMoon.center.dx.round(),
+        mainMoon.center.dy.round(),
+      );
+      expect((holeCenter >> 16) & 0xFF, 255);
+      expect((holeCenter >> 8) & 0xFF, 128);
+      expect(holeCenter & 0xFF, 0);
+    });
   });
 }
