@@ -595,4 +595,198 @@ void main() {
       expect(config.estimatedMegabytes(3024, 4032), closeTo(3.864, 0.05));
     });
   });
+
+  group('DotGrain Widget Flow', () {
+    testWidgets('Camera screen opens Frames picker sheet, cycles flash, shows Upload icon, and captures into Photo Editor', (
+      tester,
+    ) async {
+      await tester.binding.setSurfaceSize(const Size(390, 884));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      await tester.pumpWidget(
+        const DotGrainApp(
+          cameraService: _FakeCameraService(),
+          imageProcessor: _FakeImageProcessor(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Dots On'), findsOneWidget);
+      expect(find.text('35MM · ISO 400'), findsOneWidget);
+      expect(find.byIcon(Icons.file_upload_outlined), findsOneWidget);
+
+      // Verify all 5 photo size chips are visible and selectable.
+      for (final label in const ['3:4', '1:1', '4:3', '9:16', '16:9']) {
+        expect(find.text(label), findsWidgets);
+      }
+      await tester.tap(find.text('1:1').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('4:3').last);
+      await tester.pumpAndSettle();
+
+      // Flash cycles Off -> Auto -> Flash -> Torch -> Off.
+      expect(find.bySemanticsLabel('Flash mode: Off'), findsOneWidget);
+      await tester.tap(find.bySemanticsLabel('Flash mode: Off'));
+      await tester.pumpAndSettle();
+      expect(find.bySemanticsLabel('Flash mode: Auto'), findsOneWidget);
+      await tester.tap(find.bySemanticsLabel('Flash mode: Auto'));
+      await tester.pumpAndSettle();
+      expect(find.bySemanticsLabel('Flash mode: Flash'), findsOneWidget);
+      await tester.tap(find.bySemanticsLabel('Flash mode: Flash'));
+      await tester.pumpAndSettle();
+      expect(find.bySemanticsLabel('Flash mode: Torch'), findsOneWidget);
+      await tester.tap(find.bySemanticsLabel('Flash mode: Torch'));
+      await tester.pumpAndSettle();
+      expect(find.bySemanticsLabel('Flash mode: Off'), findsOneWidget);
+
+      // Tap Frames button to open the pre-capture frame picker sheet.
+      await tester.tap(find.bySemanticsLabel('Choose frame'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Choose Frame'), findsOneWidget);
+      expect(find.text('White Dots'), findsOneWidget);
+      expect(find.text('Paper Mask'), findsOneWidget);
+      expect(find.text('Wild Horse'), findsOneWidget);
+
+      await tester.tap(find.text('Paper Mask'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Wild Horse'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Done'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Wild horse, dots'), findsOneWidget);
+
+      await tester.tap(find.text('Dots On'));
+      await tester.pumpAndSettle();
+      expect(find.text('Dots Off'), findsOneWidget);
+
+      await tester.tap(find.text('Dots Off'));
+      await tester.pumpAndSettle();
+      expect(find.text('Dots On'), findsOneWidget);
+
+      // Tap shutter button to navigate to Photo Editor.
+      await tester.tap(find.bySemanticsLabel('Capture photo'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Export Photo'), findsNWidgets(2));
+      expect(find.text('Brightness'), findsNWidgets(2));
+      expect(find.text('Drag · Pinch'), findsOneWidget);
+      expect(find.text('Crop'), findsOneWidget);
+
+      final previewSize = tester.getSize(find.byType(PhotoCanvasPreview));
+      expect(previewSize.aspectRatio, closeTo(4 / 3, 0.03));
+
+      // Test interactive Crop menu in Editor.
+      await tester.tap(find.text('Crop'));
+      await tester.pumpAndSettle();
+      expect(find.text('1:1'), findsOneWidget);
+      expect(find.text('Rotate 90°'), findsOneWidget);
+      await tester.tap(find.text('1:1'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Done'));
+      await tester.pumpAndSettle();
+
+      final croppedPreviewSize = tester.getSize(find.byType(PhotoCanvasPreview));
+      expect(croppedPreviewSize.aspectRatio, closeTo(1.0, 0.02));
+
+      // Drag on the stage to transform dotOffset and verify Reset Pos chip appears.
+      await tester.drag(
+        find.byType(PhotoCanvasPreview),
+        const Offset(30, 20),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Reset Pos'), findsOneWidget);
+      await tester.tap(find.text('Reset Pos'));
+      await tester.pumpAndSettle();
+      expect(find.text('Reset Pos'), findsNothing);
+
+      // Switch to Frames mode and test frame/style/dot slider controls.
+      await tester.tap(find.text('Frames'));
+      await tester.pumpAndSettle();
+      expect(find.text('Mountains'), findsOneWidget);
+      expect(find.text('Wild Horse'), findsOneWidget);
+      expect(find.text('Paper Mask'), findsOneWidget);
+      expect(find.text('Pattern Size'), findsNWidgets(2));
+      expect(find.text('Dot Size'), findsOneWidget);
+      expect(find.text('Opacity'), findsOneWidget);
+
+      await tester.tap(find.text('Mountains'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Dot Size'));
+      await tester.pumpAndSettle();
+      expect(find.text('Dot Size'), findsNWidgets(2));
+
+      await tester.ensureVisible(find.text('reset dots'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('reset dots'));
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('Export & Share screen updates format and resolution', (
+      tester,
+    ) async {
+      await tester.binding.setSurfaceSize(const Size(390, 884));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ExportShareScreen(
+            editState: PhotoEditState(
+              imageBytes: _kTinyPng,
+              fileName: 'IMG_0482',
+              sourceWidth: 3024,
+              sourceHeight: 4032,
+            ),
+            imageProcessor: const _FakeImageProcessor(),
+            mediaService: MediaService(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Export & Share'), findsOneWidget);
+      expect(find.text('3024 × 4032 PX · 35MM'), findsOneWidget);
+
+      await tester.tap(find.text('2x Print'));
+      await tester.pumpAndSettle();
+      expect(find.text('6048 × 8064 PX · 35MM'), findsOneWidget);
+
+      await tester.tap(find.text('JPG'));
+      await tester.pumpAndSettle();
+      expect(find.text('Save to Photos'), findsOneWidget);
+    });
+
+    testWidgets('Export & Share screen renders landscape photo proportionally without error', (
+      tester,
+    ) async {
+      await tester.binding.setSurfaceSize(const Size(390, 884));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ExportShareScreen(
+            editState: PhotoEditState(
+              imageBytes: _kTinyPng,
+              fileName: 'IMG_LANDSCAPE',
+              sourceWidth: 4032,
+              sourceHeight: 2268,
+              frame: DotFrameType.moonOrbit,
+              dotStyle: DotOverlayStyle.paperMask,
+            ),
+            imageProcessor: const _FakeImageProcessor(),
+            mediaService: MediaService(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('4032 × 2268 PX · 35MM'), findsOneWidget);
+      expect(
+        find.text('Moon & orbit · Paper Mask · ISO 800 Grain'),
+        findsOneWidget,
+      );
+    });
+  });
 }
