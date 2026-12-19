@@ -788,5 +788,228 @@ void main() {
         findsOneWidget,
       );
     });
+
+    testWidgets(
+      'Offscreen dotCluster alpha overlay renders without overlap seams',
+      (tester) async {
+        const w = 300;
+        const h = 400;
+        const size = Size(300, 400);
+        final circles = DotMatrixPainter.resolveCircles(
+          size,
+          DotFrameType.dotCluster,
+          dotSize: 1.0,
+          patternScale: 1.0,
+          patternOffset: Offset.zero,
+        );
+
+        // Find a pair of overlapping circles and sample both an overlap point
+        // and a non-overlapping point inside one of the circles.
+        late Offset overlapPt;
+        late Offset singlePt;
+        var foundPair = false;
+        for (var i = 0; i < circles.length && !foundPair; i++) {
+          for (var j = i + 1; j < circles.length && !foundPair; j++) {
+            final a = circles[i];
+            final b = circles[j];
+            final d = (a.center - b.center).distance;
+            if (d > 2 && d < a.radius + b.radius - 4) {
+              overlapPt = Offset(
+                (a.center.dx + b.center.dx) / 2,
+                (a.center.dy + b.center.dy) / 2,
+              );
+              final dir = (a.center - b.center) / d;
+              final candidate = a.center + dir * (a.radius * 0.5);
+              final hitsOther = circles.any(
+                (c) =>
+                    c != a &&
+                    (candidate - c.center).distance <= c.radius + 1.0,
+              );
+              if (!hitsOther) {
+                singlePt = candidate;
+                foundPair = true;
+              }
+            }
+          }
+        }
+        expect(foundPair, isTrue);
+
+        final recorder = ui.PictureRecorder();
+        final canvas = Canvas(recorder, Offset.zero & size);
+        canvas.drawRect(
+          Offset.zero & size,
+          Paint()..color = const Color(0xFF000000),
+        );
+        DotMatrixPainter.paintOverlay(
+          canvas,
+          size,
+          frame: DotFrameType.dotCluster,
+          style: DotOverlayStyle.whiteDots,
+          opacity: 0.7,
+        );
+        final pic = recorder.endRecording();
+        final bytes = await tester.runAsync(() async {
+          final img = await pic.toImage(w, h);
+          final data = await img.toByteData(format: ui.ImageByteFormat.rawRgba);
+          img.dispose();
+          return data!.buffer.asUint8List();
+        });
+        pic.dispose();
+
+        int pixelAt(Offset pt) {
+          final x = pt.dx.round().clamp(0, w - 1);
+          final y = pt.dy.round().clamp(0, h - 1);
+          final idx = (y * w + x) * 4;
+          return bytes![idx]; // R channel on black canvas
+        }
+
+        final overlapR = pixelAt(overlapPt);
+        final singleR = pixelAt(singlePt);
+        expect(overlapR, inInclusiveRange(170, 186)); // ~0.7 * 255 = 178.5
+        expect(overlapR, equals(singleR));
+      },
+    );
+
+    testWidgets(
+      'DotFrameCard clean renders pure white ColoredBox with no image, icon, or Aa badge',
+      (tester) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: buildDotGrainTheme(),
+            home: Scaffold(
+              body: Center(
+                child: SizedBox(
+                  width: 140,
+                  child: DotFrameCard(
+                    frame: DotFrameType.clean,
+                    isSelected: false,
+                    previewImageBytes: _kTinyPng,
+                    onTap: () {},
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Clean'), findsOneWidget);
+        expect(find.text('Aa'), findsNothing);
+        expect(find.byType(Image), findsNothing);
+        expect(find.byType(Icon), findsNothing);
+
+        final coloredBoxes = tester.widgetList<ColoredBox>(
+          find.descendant(
+            of: find.byType(DotFrameCard),
+            matching: find.byType(ColoredBox),
+          ),
+        );
+        expect(coloredBoxes, isNotEmpty);
+        expect(
+          coloredBoxes.any((box) => box.color == Colors.white),
+          isTrue,
+        );
+      },
+    );
+
+    testWidgets(
+      'All primary screens render at 390x884 and narrow 320x640 with zero layout overflows',
+      (tester) async {
+        final errors = <FlutterErrorDetails>[];
+        final prevOnError = FlutterError.onError;
+        FlutterError.onError = (details) {
+          errors.add(details);
+        };
+
+        try {
+          final state = PhotoEditState(
+            imageBytes: _kTinyPng,
+            fileName: 'IMG_0482',
+            sourceWidth: 3024,
+            sourceHeight: 4032,
+          );
+
+          for (final surfaceSize in const [
+            Size(390, 884),
+            Size(320, 640),
+          ]) {
+            await tester.binding.setSurfaceSize(surfaceSize);
+
+            await tester.pumpWidget(
+              MaterialApp(
+                theme: buildDotGrainTheme(),
+                home: CameraCaptureScreen(
+                  cameraService: const _FakeCameraService(),
+                  imageProcessor: const _FakeImageProcessor(),
+                  mediaService: MediaService(),
+                ),
+              ),
+            );
+            await tester.pumpAndSettle();
+
+            // Cycle through every camera photo size ratio with zero overflow.
+            for (final label in const ['1:1', '4:3', '9:16', '16:9', '3:4']) {
+              await tester.tap(find.text(label).last);
+              await tester.pumpAndSettle();
+            }
+
+            await tester.tap(find.bySemanticsLabel('Choose frame'));
+            await tester.pumpAndSettle();
+            await tester.scrollUntilVisible(
+              find.text('Clean'),
+              300,
+              scrollable: find.descendant(
+                of: find.byType(GridView),
+                matching: find.byType(Scrollable),
+              ),
+            );
+            await tester.pumpAndSettle();
+            expect(find.text('Clean'), findsOneWidget);
+            await tester.tap(find.text('Done'));
+            await tester.pumpAndSettle();
+
+            await tester.pumpWidget(
+              MaterialApp(
+                theme: buildDotGrainTheme(),
+                home: PhotoEditorScreen(
+                  initialState: state,
+                  imageProcessor: const _FakeImageProcessor(),
+                  mediaService: MediaService(),
+                ),
+              ),
+            );
+            await tester.pumpAndSettle();
+
+            await tester.tap(find.text('Crop'));
+            await tester.pumpAndSettle();
+
+            await tester.tap(find.text('Frames'));
+            await tester.pumpAndSettle();
+
+            await tester.pumpWidget(
+              MaterialApp(
+                theme: buildDotGrainTheme(),
+                home: ExportShareScreen(
+                  editState: state,
+                  imageProcessor: const _FakeImageProcessor(),
+                  mediaService: MediaService(),
+                ),
+              ),
+            );
+            await tester.pumpAndSettle();
+          }
+
+          await tester.pumpWidget(const SizedBox.shrink());
+          await tester.binding.setSurfaceSize(null);
+        } finally {
+          FlutterError.onError = prevOnError;
+        }
+
+        expect(
+          errors.map((e) => e.exceptionAsString()).toList(),
+          isEmpty,
+        );
+      },
+    );
   });
 }
