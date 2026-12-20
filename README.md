@@ -15,6 +15,12 @@
   <img src="https://img.shields.io/badge/Tests-17%20passing-2EA44F?style=flat" alt="Tests passing" />
 </p>
 
+<p align="center">
+  <a href="https://rookieenough.github.io/Orion-Data/app/?id=dotsgrain">
+    <img src="https://raw.githubusercontent.com/RookieEnough/Orion-Store/main/assets/orion-badge.png" width="180" alt="Get it on Orion Store" />
+  </a>
+</p>
+
 ---
 
 ## Screenshots
