@@ -2,7 +2,7 @@
   <img src="assets/icon/app_icon.png" width="96" height="96" alt="DotGrain Icon" />
 </p>
 
-<h1 align="center">DotGrain (DotsYart)</h1>
+<h1 align="center">DotsGrain</h1>
 
 <p align="center">
   <b>A Flutter dot-matrix camera, film-grain photo editor, and artistic export studio.</b>
@@ -66,7 +66,7 @@
 ## Architecture & Project Structure
 
 ```text
-DotsYart/
+dotsgrain/
 ├── assets/icon/app_icon.png               # Studio app icon artwork
 ├── docs/screenshots/                      # App Store showcase screenshots
 ├── lib/
@@ -95,8 +95,8 @@ DotsYart/
 ## Getting Started
 
 ```bash
-git clone https://github.com/rillsussy/DotsYart.git
-cd DotsYart
+git clone https://github.com/rillsussy/dotsgrain.git
+cd dotsgrain
 flutter pub get
 flutter analyze
 flutter test
